@@ -1,37 +1,25 @@
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
 from OpenGL.GL import *
-from math import sin, cos, radians
 
 from Objeto3D import *
-from Morpher import pair_faces_by_centroid, interpolate_triangles
+from Morpher import build_vertex_map_nearest
 
-# --------- Globais do app ---------
-# Objetos
+# --------- Globais ---------
 objA: Objeto3D = None
 objB: Objeto3D = None
 
-# Triângulos (índices) e como pontos
 trisA_idx = []   # [(i0,i1,i2), ...]
-trisB_idx = []   # [(i0,i1,i2), ...]
+vertex_map_A_to_B = []  # len = len(objA.vertices); para cada i de A, alvo j em B
 
-trisA_pts = []   # [ (Ponto,Ponto,Ponto), ... ]
-trisB_pts = []   # [ (Ponto,Ponto,Ponto), ... ]
-
-# Associação de faces (por centróide)
-pairAB = []      # pairAB[i] = j (tri i de A corresponde a tri j de B)
-
-# Janela
 winLeft = None
 winRight = None
 winMorph = None
 
-# Animação
 nFrames = 120
 curFrame = 0
 playing = False
 
-# Câmera simples
 eye = [0.0, 0.3, 2.2]
 center = [0.0, 0.0, 0.0]
 up = [0.0, 1.0, 0.0]
@@ -39,7 +27,6 @@ up = [0.0, 1.0, 0.0]
 def setup_lighting():
     glEnable(GL_LIGHTING)
     glEnable(GL_LIGHT0)
-    # Luz branca suave
     ambient  = [0.2, 0.2, 0.2, 1.0]
     diffuse  = [0.8, 0.8, 0.8, 1.0]
     specular = [0.2, 0.2, 0.2, 1.0]
@@ -55,7 +42,6 @@ def setup_lighting():
     glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 16.0)
 
 def draw_floor():
-    # Piso simples quadriculado
     glDisable(GL_LIGHTING)
     glColor3f(0.85, 0.85, 0.9)
     glBegin(GL_QUADS)
@@ -75,9 +61,7 @@ def set_camera(w, h):
     gluPerspective(60.0, float(w)/float(h), 0.05, 50.0)
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
-    gluLookAt(eye[0], eye[1], eye[2],
-              center[0], center[1], center[2],
-              up[0], up[1], up[2])
+    gluLookAt(eye[0], eye[1], eye[2], center[0], center[1], center[2], up[0], up[1], up[2])
 
 def init_common():
     glClearColor(0.5, 0.5, 0.9, 1.0)
@@ -88,77 +72,63 @@ def init_common():
     setup_lighting()
 
 # ---------- Preparação do Morph ----------
-def build_tri_points(obj, tris_idx):
-    pts = []
-    for i0,i1,i2 in tris_idx:
-        a = obj.vertices[i0]
-        b = obj.vertices[i1]
-        c = obj.vertices[i2]
-        pts.append( (a, b, c) )
-    return pts
-
 def preprocess_morph():
-    global trisA_idx, trisB_idx, trisA_pts, trisB_pts, pairAB
-    # Triângulos indexados
+    global trisA_idx, vertex_map_A_to_B
     trisA_idx = objA.triangulated_faces()
-    trisB_idx = objB.triangulated_faces()
-    # Como pontos
-    trisA_pts = build_tri_points(objA, trisA_idx)
-    trisB_pts = build_tri_points(objB, trisB_idx)
-    # Associação por centróide
-    pairAB = pair_faces_by_centroid(trisA_pts, trisB_pts)
+    # Mapa de vértice: para cada vértice de A, alvo mais próximo em B
+    vertex_map_A_to_B = build_vertex_map_nearest(objA.vertices, objB.vertices)
 
 # ---------- Displays ----------
 def display_left():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-    glPushMatrix()
     draw_floor()
     glColor3f(0.7, 0.7, 0.75)
     objA.Desenha()
-    glPopMatrix()
     glutSwapBuffers()
 
 def display_right():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-    glPushMatrix()
     draw_floor()
     glColor3f(0.7, 0.7, 0.75)
     objB.Desenha()
-    glPopMatrix()
     glutSwapBuffers()
 
 def display_morph():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-    glPushMatrix()
     draw_floor()
 
-    # t no intervalo [0,1]
-    if nFrames < 2:
-        tf = 0.0
-    else:
-        tf = float(curFrame) / float(nFrames-1)
+    # t em [0,1]
+    tf = 0.0 if nFrames < 2 else float(curFrame) / float(nFrames-1)
 
-    # Render GL_TRIANGLES com vértices interpolados
     glColor3f(0.34, 0.34, 0.34)
     glBegin(GL_TRIANGLES)
-    for i, triA in enumerate(trisA_pts):
-        j = pairAB[i]
-        triB = trisB_pts[j]
-        triInterp = interpolate_triangles(triA, triB, tf)
-        a,b,c = triInterp
-        glVertex3f(a.x, a.y, a.z)
-        glVertex3f(b.x, b.y, b.z)
-        glVertex3f(c.x, c.y, c.z)
+    for (i0,i1,i2) in trisA_idx:
+        # Vértices origem (A)
+        a0 = objA.vertices[i0]
+        a1 = objA.vertices[i1]
+        a2 = objA.vertices[i2]
+        # Alvos (B) por mapa de vértices
+        j0 = vertex_map_A_to_B[i0]
+        j1 = vertex_map_A_to_B[i1]
+        j2 = vertex_map_A_to_B[i2]
+        b0 = objB.vertices[j0]
+        b1 = objB.vertices[j1]
+        b2 = objB.vertices[j2]
+        # Interpola cada vértice individualmente: (1-t)A + tB
+        v0 = Ponto((1-tf)*a0.x + tf*b0.x, (1-tf)*a0.y + tf*b0.y, (1-tf)*a0.z + tf*b0.z)
+        v1 = Ponto((1-tf)*a1.x + tf*b1.x, (1-tf)*a1.y + tf*b1.y, (1-tf)*a1.z + tf*b1.z)
+        v2 = Ponto((1-tf)*a2.x + tf*b2.x, (1-tf)*a2.y + tf*b2.y, (1-tf)*a2.z + tf*b2.z)
+        glVertex3f(v0.x, v0.y, v0.z)
+        glVertex3f(v1.x, v1.y, v1.z)
+        glVertex3f(v2.x, v2.y, v2.z)
     glEnd()
 
-    glPopMatrix()
     glutSwapBuffers()
 
-# ---------- Reshape ----------
+# ---------- Reshape / Keyboard ----------
 def reshape_common(w, h):
     set_camera(w, h)
 
-# ---------- Teclado ----------
 def keyboard_common(key, x, y):
     global playing, curFrame, nFrames
     if isinstance(key, bytes):
@@ -177,44 +147,36 @@ def keyboard_common(key, x, y):
         nFrames = max(2, nFrames - 10)
         curFrame = min(curFrame, nFrames-1)
         glutPostRedisplay()
-    elif key == '\x1b': # ESC
+    elif key == '\x1b':
         sys.exit(0)
 
-# ---------- Idle da animação ----------
+# ---------- Idle ----------
 def idle():
     global curFrame, playing
     curFrame += 1
     if curFrame >= nFrames:
         curFrame = nFrames - 1   # fixa no último frame
-        playing = False           # pausa automaticamente
-        glutIdleFunc(None)        # desliga o loop
+        playing = False
+        glutIdleFunc(None)       # pausa automático
     glutSetWindow(winMorph)
     glutPostRedisplay()
-
 
 # ---------- Init / Main ----------
 def init_and_load():
     global objA, objB
     objA = Objeto3D()
     objB = Objeto3D()
-    # Carrega arquivos (mantendo os nomes passados)
     objA.LoadFile("Human_Head.obj")
     objB.LoadFile("easy1.obj")
-
-    # Normaliza e alinha
     objA.normalize_unit_and_center()
     objB.normalize_unit_and_center()
-
-    # Pequena rotação default (mantém atributo rotation existente)
-    objA.rotation = (0, 1, 0, 0)  # eixo Y, ângulo 0
+    objA.rotation = (0, 1, 0, 0)
     objB.rotation = (0, 1, 0, 0)
-
     preprocess_morph()
 
 def create_windows():
     global winLeft, winRight, winMorph
 
-    # Esquerda
     glutInitWindowSize(480, 480)
     glutInitWindowPosition(20, 40)
     winLeft = glutCreateWindow(b"Objeto A")
@@ -223,7 +185,6 @@ def create_windows():
     glutReshapeFunc(reshape_common)
     glutKeyboardFunc(keyboard_common)
 
-    # Direita
     glutInitWindowSize(480, 480)
     glutInitWindowPosition(520, 40)
     winRight = glutCreateWindow(b"Objeto B")
@@ -232,7 +193,6 @@ def create_windows():
     glutReshapeFunc(reshape_common)
     glutKeyboardFunc(keyboard_common)
 
-    # Morph
     glutInitWindowSize(500, 520)
     glutInitWindowPosition(260, 560)
     winMorph = glutCreateWindow(b"Morph")

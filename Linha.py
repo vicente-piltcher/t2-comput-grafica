@@ -8,7 +8,6 @@ class Linha:
         self.a = Ponto(x1, y1, z1)
         self.b = Ponto(x2, y2, z2)
 
-    """ Desenha a linha na tela atual """
     def desenhaLinha(self):
         glBegin(GL_LINES)
         glVertex3f(self.a.x, self.a.y, self.a.z)

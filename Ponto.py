@@ -1,7 +1,6 @@
 import math
 
-""" Classe Ponto """
-class Ponto:   
+class Ponto:
     def __init__(self, x=0,y=0,z=0):
         self.x = x
         self.y = y
@@ -36,7 +35,7 @@ def dist(a: Ponto, b: Ponto) -> float:
     dz = a.z - b.z
     return math.sqrt(dx*dx + dy*dy + dz*dz)
 
-# Algumas utilidades 2D do original (mantidas resumidas):
+# Utilidades 2D originais (resumidas):
 def intersec2d(a: Ponto, b: Ponto, c: Ponto, d: Ponto):
     den = (a.x-b.x)*(c.y-d.y)-(a.y-b.y)*(c.x-d.x)
     if abs(den) < 1e-9: return 0, 0.0, 0.0
@@ -45,6 +44,6 @@ def intersec2d(a: Ponto, b: Ponto, c: Ponto, d: Ponto):
     return 1, s, t
 
 def HaInterseccao(k: Ponto, l: Ponto, m: Ponto, n: Ponto) -> bool:
-    ret, s, t = intersec2d( k,  l,  m,  n)
+    ret, s, t = intersec2d(k, l, m, n)
     if not ret: return False
-    return s>=0.0 and s <=1.0 and t>=0.0 and t<=1.0
+    return s>=0.0 and s<=1.0 and t>=0.0 and t<=1.0
